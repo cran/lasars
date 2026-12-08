@@ -249,7 +249,7 @@ lasars_ll_func <- function(x,
                            direction_colname = NULL,
                            rev_score_id = NULL) {
   #REMOVE NA RESPONSES
-  data <- data[!is.na(data$response),]
+  data <- data[!is.na(data[[response_colname]]),]
 
   #DEFINE PARAMETERS####
   #Fix sd
@@ -268,7 +268,7 @@ lasars_ll_func <- function(x,
   #Define directionPref based on whether directionPref is in the pars vector
   if("directionPref" %in% names(x)){
     if(is.null(direction_colname) | is.null(rev_score_id)){
-      stop("Must include direction_colname and rev_score_id inputs is estimating Direction Preference parameter")
+      stop("direction_colname and rev_score_id must both be supplied when estimating directionPref.")
     }
     directionPref <- x["directionPref"]
   } else{
@@ -286,7 +286,7 @@ lasars_ll_func <- function(x,
     uppers <- ceiling((K+0.1)/2):(K-1)
     lambda[uppers] <- exp(centrePref_alpha)*((K-2)/2)*G^(K-1-uppers) - directionPref_omega
 
-    if ((K%%2)==0) lambda[K/2] <- directionPref_omega
+    if ((K%%2)==0) lambda[K/2] <- -directionPref_omega
 
     return(lambda)
   }
@@ -296,13 +296,12 @@ lasars_ll_func <- function(x,
   #DEFINE MUS
   scales <- sort(unique(data[[latentState_colname]]))
 
-  mu <- c()
-  for (i in 1:length(scales)){
-    mu[i] <- x[paste0("mu.", scales[i])]
+  mu <- x[grepl("^mu\\.", names(x))]
+  names(mu) <- sub("^mu\\.", "", names(mu))
+
+  if(!all(scales %in% names(mu))){
+    stop("Missing mu parameter(s) for one or more latent states.")
   }
-
-  names(mu)<- scales
-
 
   #SAMPLE####
   if (sample){
@@ -311,8 +310,8 @@ lasars_ll_func <- function(x,
     samples <- rep(NA, nrow(data))
 
     for(i in scales) {
-      #If estimating directionPref:
-      if("directionPref" %in% names(x)){
+      #If a direction_colname has been specified
+      if(!is.null(direction_colname)){
         for (j in unique(data[[direction_colname]])) {
 
           #do positively-scored items
@@ -343,8 +342,8 @@ lasars_ll_func <- function(x,
 
     for(i in scales) {
 
-      #If estimating directionPref:
-      if("directionPref" %in% names(x)){
+      #If  a direction_colname has been specified
+      if(!is.null(direction_colname)){
         for (j in unique(data[[direction_colname]])){
 
           #Do positively-scored lls
@@ -425,8 +424,15 @@ latstat_ll_func <- function(x,
                             direction_colname,
                             rev_score_id) {
 
+  #Check for binary cases
+  if(resp_opts < 3){
+    stop(
+      "latstat currently requires at least 3 response options."
+    )
+  }
+
   #REMOVE NA POINTS
-  data <- data[!is.na(data$response), ]
+  data <- data[!is.na(data[[response_colname]]), ]
 
   no_of_cuts <- resp_opts - 1
   fixed_cut <- ifelse(no_of_cuts%% 2 == 0, (ceiling(no_of_cuts/2) + 1), ceiling(no_of_cuts/2))
@@ -444,9 +450,13 @@ latstat_ll_func <- function(x,
   #define cuts up to fixed cut
   if(fixed_cut != 2){
     #loop through until you reach the fixed cut
-    for (point in 2:(fixed_cut-1)) {
-      #and define cut points
-      assign(paste0("cut.", point), get(paste0("cut.", (point-1))) + exp(x[paste0("cut.", point)]))
+    for (point in 2:(fixed_cut - 1)) {
+      #define cut points
+      assign(
+        paste0("cut.", point),
+        get(paste0("cut.", (point - 1))) +
+          exp(x[paste0("cut.", point)])
+      )
       cutpoints <- c(cutpoints, get(paste0("cut.", point)))
       names(cutpoints)[point] <- paste0("cut.", point)
     }
@@ -459,21 +469,28 @@ latstat_ll_func <- function(x,
 
 
   #loop through remaining cuts and define them
-  for (point in (fixed_cut+1):no_of_cuts) {
-    assign(paste0("cut.", point), get(paste0("cut.", (point-1))) + exp(x[paste0("cut.", point)]))
-    cutpoints <- c(cutpoints, get(paste0("cut.", point)))
-    names(cutpoints)[point] <- paste0("cut.", point)
+  if(fixed_cut < no_of_cuts){
+    for (point in (fixed_cut + 1):no_of_cuts) {
+      assign(paste0("cut.", point),
+             get(paste0("cut.", (point - 1))) +
+               exp(x[paste0("cut.", point)]))
+
+      cutpoints <- c(cutpoints, get(paste0("cut.", point)))
+
+      names(cutpoints)[point] <- paste0("cut.", point)
+    }
+
   }
 
   #Mus
   scales <- sort(unique(data[[latentState_colname]]))
 
-  mu <- c()
-  for (i in 1:length(scales)){
-    mu[i] <- x[paste0("mu.", scales[i])]
-  }
+  mu <- x[grepl("^mu\\.", names(x))]
+  names(mu) <- sub("^mu\\.", "", names(mu))
 
-  names(mu)<- scales
+  if(!all(scales %in% names(mu))){
+    stop("Missing mu parameter(s) for one or more latent states.")
+  }
 
   if(!sample){
     #GET LL
@@ -512,17 +529,23 @@ latstat_ll_func <- function(x,
     data[[response_colname]] <- rep(NA, nrow(data))
     samples <- rep(NA, nrow(data))
 
-    for(i in scales) {
-      for (j in unique(data[[direction_colname]])) {
-        if (j != rev_score_id){
-          #use_trials is a vector which indicates which trials to use this time around
-          use_trials <- data[[latentState_colname]] == i & data[[direction_colname]] == j
-          #samples gets a random sample from a norm dist for all trials which satisfy this loop's conditions
-          samples[use_trials] <- stats::rnorm(sum(use_trials), mu[i], sd)
-        } else if (j == rev_score_id) {
-          use_trials <- data[[latentState_colname]] == i & data[[direction_colname]] == j
-          samples[use_trials] <- stats::rnorm(sum(use_trials), -mu[i], sd)
+    if(!is.null(direction_colname)){
+      for(i in scales) {
+        for (j in unique(data[[direction_colname]])) {
+          if (j != rev_score_id){
+            use_trials <- data[[latentState_colname]] == i & data[[direction_colname]] == j
+            samples[use_trials] <- stats::rnorm(sum(use_trials), mu[i], sd)
+
+          } else {
+            use_trials <- data[[latentState_colname]] == i & data[[direction_colname]] == j
+            samples[use_trials] <- stats::rnorm(sum(use_trials), -mu[i], sd)
+          }
         }
+      }
+    } else{
+      for(i in scales){
+        use_trials <- data[[latentState_colname]] == i
+        samples[use_trials] <- stats::rnorm(sum(use_trials), mu[i], sd)
       }
     }
 
@@ -542,7 +565,13 @@ latstat_ll_func <- function(x,
 #'
 #' @param data A trial-wise data frame
 #' @param resp_opts A numeric value representing the number of response options available in the scale
-#' @param est_directPref A boolean value reflecting whether an directionPref parameter should be estimated
+#' @param est_directPref A boolean value indicating whether the directional
+#' preference parameter should be estimated. Reverse-scored
+#' items are always reversed when direction_colname and
+#' rev_score_id are supplied, irrespective of this setting.
+#' Setting est_directPref = TRUE additionally estimates
+#' systematic preference for one end of the scale associated
+#' with item direction.
 #' @param subject_colname A character string representing the subject identifier variable
 #' @param response_colname A character string representing the chosen Likert scale response
 #' @param latentState_colname A character string representing the latent state identifier variable
@@ -644,6 +673,26 @@ run_lasars <- function(data,
     stop(paste0("No level: '", rev_score_id, "' found in ", direction_colname, " column."))
   }
 
+  #Stop if rev_score_id is NULL while direction_colname is not
+  if (
+    is.null(rev_score_id) &&
+    !is.null(direction_colname)
+  ) {
+    stop("Reverse-coding cannot be performed without BOTH direction_colname and rev_score_id values.")
+  }
+
+  #Stop if direction_colname is NULL while rev_score_id is not
+  if(
+    !is.null(rev_score_id) &&
+    is.null(direction_colname)
+  ){
+
+    stop(
+      "rev_score_id was supplied but direction_colname is NULL."
+    )
+
+  }
+
   #Stop if more than 2 levels in direction
   if(!is.null(direction_colname) && length(unique(data[[direction_colname]])) > 2){
     stop(paste0("'", direction_colname, "' should only have two levels: one identifying postively-worded items
@@ -657,6 +706,23 @@ run_lasars <- function(data,
     min(data[[response_colname]], na.rm = TRUE) < 1
   ) {
     stop("Responses must be integers in 1:resp_opts")
+  }
+
+
+  #Warn if est_directPref is FALSE but direction_colname vals are present
+  if(
+    !est_directPref &&
+    !is.null(direction_colname)
+  ){
+    warning(
+      paste(
+        "direction_colname was supplied, indicating the presence of reverse-scored items.",
+        "These items will be reverse-scored during estimation.",
+        "However, est_directPref = FALSE, so directional response style effects will not be estimated.",
+        "Consider setting est_directPref = TRUE."
+      ),
+      call. = FALSE
+    )
   }
 
   #DATA CLEANING
@@ -842,6 +908,11 @@ run_latstat <- function(data,
     )
   }
 
+  #Stop if binary response
+  if(resp_opts < 3){
+    stop("latstat currently requires at least 3 response options.")
+  }
+
   #Check if direction colname is real
   if (!is.null(direction_colname) && !(direction_colname %in% colnames(data))) {
     stop("The following inputs do not match any column names in `data`: direction_colname")
@@ -990,9 +1061,16 @@ gen_pp_data <- function(sampled,
     data <- sampled$data
     subjects <- unique(sampled$data$subject)
     sampled_stage <- length(sampled$samples$stage[sampled$samples$stage == "sample"])
-    iterations <- round(seq(from = (sampled$samples$idx - sampled_stage),
+    iterations <- round(seq(from = sampled$samples$idx - sampled_stage + 1,
                             to = sampled$samples$idx,
                             length.out = n))
+
+    #Check n is smaller than sampled stage
+    if(n > sampled_stage){
+      warning(
+        "n exceeds available sample-stage iterations; iterations will be reused."
+      )
+    }
 
   } else if(sampling_method == 'mle'){
     #Check if ll_func has been entered

@@ -25,7 +25,13 @@ run_lasars(
 
 \item{resp_opts}{A numeric value representing the number of response options available in the scale}
 
-\item{est_directPref}{A boolean value reflecting whether an directionPref parameter should be estimated}
+\item{est_directPref}{A boolean value indicating whether the directional
+preference parameter should be estimated. Reverse-scored
+items are always reversed when direction_colname and
+rev_score_id are supplied, irrespective of this setting.
+Setting est_directPref = TRUE additionally estimates
+systematic preference for one end of the scale associated
+with item direction.}
 
 \item{subject_colname}{A character string representing the subject identifier variable}
 

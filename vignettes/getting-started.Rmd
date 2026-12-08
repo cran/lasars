@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 ```
 
 # Introduction
-The lasars package provides tools for estimating latent states and response styles from Likert-scale survey data. By explicitly modelling response tendencies, the package separates response behaviour from substantive latent-state estimates. This can reduce bias in survey scores and provide insight into individual differences in responding.
+The lasars package provides tools for estimating latent states and response styles from Likert-scale survey data. By explicitly modelling response tendencies, the package separates response behaviour from substantive latent-state estimates. This can reduce bias in survey scores and provide insight into individual differences in responding (Grimmond et al., 2026).
 
 This vignette introduces the basic lasars workflow using the default Particle Metropolis within Gibbs (PMwG) estimation method and briefly describes alternative modelling options available in the package.
 
@@ -154,6 +154,8 @@ head(pp_data)
 
 # References
 Grimmond, J., Brown, S. D., & Hawkins, G. E. (2025). A solution to the pervasive problem of response bias in self-reports. Proceedings of the National Academy of Sciences, 122(3), e2412807122.
+
+Grimmond, J., Brown, S. D., Gronau, Q. F., & Hawkins, G. E. (2026). From Psychological States to Survey Responses: A Theory of Latent States and Response Styles. Preprint. https://doi.org/10.31234/osf.io/vuax2_v5
 
 ```{r, echo=FALSE}
 sessionInfo()
